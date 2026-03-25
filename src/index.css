@@ -1,0 +1,258 @@
+@import "tailwindcss";
+
+/* ─── Custom CSS Variables ──────────────────────────────────────────────────── */
+:root {
+  --app-bg: #FAF8F2;
+  --sidebar-bg: #F2EFE7;
+  --surface: #FFFFFF;
+  --surface-hover: #F0EDE5;
+  --border: #E5DDD0;
+  --text-primary: #1A2B1E;
+  --text-secondary: #4A6355;
+  --text-muted: #8A9E8F;
+  --accent: #1C3829;
+  --accent-mid: #2D5233;
+  --accent-light: #4A7A56;
+  --accent-glow: rgba(28, 56, 41, 0.2);
+}
+
+/* ─── Base Reset ────────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--app-bg);
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  text-align: left;
+  border: none;
+  min-height: 100vh;
+}
+
+/* ─── Scrollbar Styling ─────────────────────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* ─── Typography Reset ──────────────────────────────────────────────────────── */
+h1, h2, h3, h4, h5, h6 {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+p {
+  margin: 0;
+}
+
+/* ─── Prose / AI Output ─────────────────────────────────────────────────────── */
+.prose-output {
+  color: var(--text-primary);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.prose-output h1, .prose-output h2, .prose-output h3 {
+  font-weight: 600;
+  margin: 1em 0 0.5em;
+  color: var(--text-primary);
+}
+
+.prose-output h1 { font-size: 1.4em; }
+.prose-output h2 { font-size: 1.2em; }
+.prose-output h3 { font-size: 1.05em; }
+
+.prose-output strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.prose-output ul, .prose-output ol {
+  padding-left: 1.5rem;
+  margin: 0.5em 0;
+}
+
+.prose-output li {
+  margin: 0.25em 0;
+}
+
+.prose-output code {
+  background: #EEE9DF;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-size: 0.85em;
+  color: var(--accent);
+}
+
+.prose-output blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 1rem;
+  margin: 0.5em 0;
+  color: var(--text-secondary);
+}
+
+/* ─── Streaming Cursor ──────────────────────────────────────────────────────── */
+.streaming-cursor::after {
+  content: '▋';
+  display: inline-block;
+  animation: blink 1s step-end infinite;
+  color: var(--accent-light);
+  margin-left: 2px;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* ─── Gradient Text ─────────────────────────────────────────────────────────── */
+.gradient-text {
+  background: linear-gradient(135deg, #1C3829 0%, #2D5233 50%, #4A7A56 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ─── Glass Card ────────────────────────────────────────────────────────────── */
+.glass-card {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+/* ─── Focus Visible ─────────────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--accent-light);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ─── Selection ─────────────────────────────────────────────────────────────── */
+::selection {
+  background: rgba(28, 56, 41, 0.15);
+  color: var(--text-primary);
+}
+
+/* ─── No drag on buttons/inputs ─────────────────────────────────────────────── */
+button, input, textarea, select {
+  -webkit-app-region: no-drag;
+}
+
+/* ─── Drag region for titlebar ──────────────────────────────────────────────── */
+.drag-region {
+  -webkit-app-region: drag;
+}
+
+/* ─── Transition defaults ───────────────────────────────────────────────────── */
+.transition-base {
+  transition: all 0.15s ease;
+}
+
+/* ─── Range input accent ────────────────────────────────────────────────────── */
+input[type="range"] {
+  accent-color: #1C3829;
+}
+
+/* ─── Keyframes ─────────────────────────────────────────────────────────────── */
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes fadeInScale {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes copyBounce {
+  0%   { transform: scale(1);    }
+  40%  { transform: scale(1.12); }
+  70%  { transform: scale(0.95); }
+  100% { transform: scale(1);    }
+}
+
+/* ─── Animation utility classes ─────────────────────────────────────────────── */
+.animate-slide-up {
+  animation: slideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease both;
+}
+
+.animate-page-enter {
+  animation: fadeInScale 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-copy-bounce {
+  animation: copyBounce 0.3s ease both;
+}
+
+/* ─── Button press feel ──────────────────────────────────────────────────────── */
+.btn-press {
+  transition: transform 0.1s ease, box-shadow 0.1s ease, opacity 0.1s ease;
+}
+.btn-press:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* ─── Input focus glow ───────────────────────────────────────────────────────── */
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: rgba(28, 56, 41, 0.5) !important;
+  box-shadow: 0 0 0 3px rgba(28, 56, 41, 0.1);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
