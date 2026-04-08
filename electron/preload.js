@@ -52,6 +52,22 @@ const aiAPI = {
   },
 }
 
+// ─── Profiles API ─────────────────────────────────────────────────────────────
+const profilesAPI = {
+  getAll:    ()           => ipcRenderer.invoke('profiles:getAll'),
+  create:    (data)       => ipcRenderer.invoke('profiles:create', data),
+  update:    (data)       => ipcRenderer.invoke('profiles:update', data),
+  delete:    (id)         => ipcRenderer.invoke('profiles:delete', id),
+  setActive: (id)         => ipcRenderer.invoke('profiles:setActive', id),
+  getActive: ()           => ipcRenderer.invoke('profiles:getActive'),
+}
+
+// ─── Trending API ─────────────────────────────────────────────────────────────
+const trendingAPI = {
+  fetch:  (niche) => ipcRenderer.invoke('trending:fetch', niche),
+  hasKey: () => ipcRenderer.invoke('trending:hasKey'),
+}
+
 // ─── Dialog API ───────────────────────────────────────────────────────────────
 const dialogAPI = {
   openFile: () => ipcRenderer.invoke('dialog:openFile'),
@@ -63,4 +79,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   library: libraryAPI,
   ai: aiAPI,
   dialog: dialogAPI,
+  profiles: profilesAPI,
+  trending: trendingAPI,
 })

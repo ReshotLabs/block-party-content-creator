@@ -246,7 +246,34 @@ export default function ConceptIdeator({ onTurnIntoScript }) {
   const [streamText, setStreamText]     = useState('')
   const [error, setError]               = useState('')
   const [savedNotice, setSavedNotice]   = useState('')
+  const [includeTrending, setIncludeTrending] = useState(false)
+  const [trendingData, setTrendingData] = useState(null)
+  const [fetchingTrending, setFetchingTrending] = useState(false)
   const abortRef = useRef(false)
+
+  async function handleToggleTrending() {
+    const next = !includeTrending
+    setIncludeTrending(next)
+    if (next && !trendingData && window.electronAPI?.trending) {
+      setFetchingTrending(true)
+      try {
+        const niche = await window.electronAPI.settings.get('trendingNiche')
+        const data = await window.electronAPI.trending.fetch(niche || null)
+        setTrendingData(data)
+      } catch (err) {
+        setError('Could not load trending data: ' + (err.message || 'Check your Serper key in Settings'))
+        setIncludeTrending(false)
+      }
+      setFetchingTrending(false)
+    }
+  }
+
+  function buildTrendingContext() {
+    if (!includeTrending || !trendingData) return ''
+    const sounds = trendingData.sounds.slice(0, 5).map((s) => `- ${s.title}`).join('\n')
+    const tags = trendingData.hashtags.slice(0, 5).map((h) => `- ${h.title}`).join('\n')
+    return `\n\nCURRENTLY TRENDING ON TIKTOK:\nSounds:\n${sounds}\nHashtags:\n${tags}\nSuggest audio style based on these trends.`
+  }
 
   function buildPrompt() {
     return `Generate 3 video concepts for the following brief:
@@ -270,7 +297,7 @@ Make each concept specific and immediately filmable. Tailor everything to the ${
       if (window.electronAPI) {
         let fullText = ''
         window.electronAPI.ai.stream(
-          { prompt: buildPrompt(), systemPrompt: SYSTEM_PROMPT, maxTokens: 2048 },
+          { prompt: buildPrompt() + buildTrendingContext(), systemPrompt: SYSTEM_PROMPT, maxTokens: 2048 },
           (chunk) => {
             if (abortRef.current) return
             fullText += chunk
@@ -376,6 +403,38 @@ Make each concept specific and immediately filmable. Tailor everything to the ${
               onChange={(e) => setVibe(e.target.value)}
             />
           </div>
+
+          {/* Include Trending toggle */}
+          {window.electronAPI?.trending && (
+            <button
+              onClick={handleToggleTrending}
+              disabled={fetchingTrending}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all w-full"
+              style={{
+                background: includeTrending ? 'rgba(28,56,41,0.12)' : 'var(--app-bg)',
+                color: includeTrending ? '#1C3829' : 'var(--text-secondary)',
+                border: `1px solid ${includeTrending ? 'rgba(28,56,41,0.3)' : 'var(--border)'}`,
+              }}
+            >
+              {fetchingTrending ? (
+                <div className="w-3.5 h-3.5 rounded-full border border-current border-t-transparent animate-spin" />
+              ) : (
+                <span className="text-base">🎵</span>
+              )}
+              <span className="flex-1 text-left">
+                {fetchingTrending ? 'Loading trending…' : 'Include Trending'}
+              </span>
+              <span
+                className="w-8 h-4 rounded-full flex items-center transition-all shrink-0"
+                style={{ background: includeTrending ? '#1C3829' : 'var(--border)', padding: '2px' }}
+              >
+                <span
+                  className="w-3 h-3 rounded-full bg-white transition-all"
+                  style={{ transform: includeTrending ? 'translateX(16px)' : 'translateX(0)' }}
+                />
+              </span>
+            </button>
+          )}
 
           {error && (
             <p className="text-xs px-3 py-2 rounded-lg"

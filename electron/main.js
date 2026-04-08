@@ -4,6 +4,7 @@ import { dirname, join } from 'path'
 import { createRequire } from 'module'
 import { config } from 'dotenv'
 import { readFile } from 'fs/promises'
+import * as https from 'https'
 
 const require = createRequire(import.meta.url)
 const __filename = fileURLToPath(import.meta.url)
@@ -39,12 +40,29 @@ function initDatabase() {
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS profiles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        context TEXT DEFAULT '',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
     `)
 
     // Migrate: add status/favorite columns if they don't exist yet
     const cols = db.prepare("PRAGMA table_info(library)").all().map(c => c.name)
     if (!cols.includes('status'))   db.exec("ALTER TABLE library ADD COLUMN status TEXT DEFAULT 'idea'")
     if (!cols.includes('favorite')) db.exec("ALTER TABLE library ADD COLUMN favorite INTEGER DEFAULT 0")
+
+    // Migrate: if old single brandContext exists, move it into a profile
+    const oldName    = db.prepare("SELECT value FROM settings WHERE key = 'brandProfileName'").get()?.value
+    const oldContext = db.prepare("SELECT value FROM settings WHERE key = 'brandContext'").get()?.value
+    const profileCount = db.prepare('SELECT COUNT(*) as c FROM profiles').get().c
+    if (profileCount === 0 && oldContext?.trim()) {
+      const result = db.prepare('INSERT INTO profiles (name, context) VALUES (?, ?)').run(oldName || 'Block Party', oldContext)
+      db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('activeProfileId', String(result.lastInsertRowid))
+    }
 
     console.log('Database initialized at:', dbPath)
   } catch (err) {
@@ -197,12 +215,61 @@ ipcMain.handle('dialog:openFile', async () => {
   return content
 })
 
+// ─── IPC: Profiles ────────────────────────────────────────────────────────────
+
+ipcMain.handle('profiles:getAll', () => {
+  if (!db) return []
+  return db.prepare('SELECT * FROM profiles ORDER BY created_at ASC').all()
+})
+
+ipcMain.handle('profiles:create', (_event, { name, context }) => {
+  if (!db) return null
+  const result = db.prepare('INSERT INTO profiles (name, context) VALUES (?, ?)').run(name, context || '')
+  return db.prepare('SELECT * FROM profiles WHERE id = ?').get(result.lastInsertRowid)
+})
+
+ipcMain.handle('profiles:update', (_event, { id, name, context }) => {
+  if (!db) return false
+  db.prepare('UPDATE profiles SET name = ?, context = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(name, context, id)
+  return true
+})
+
+ipcMain.handle('profiles:delete', (_event, id) => {
+  if (!db) return false
+  db.prepare('DELETE FROM profiles WHERE id = ?').run(id)
+  // Clear active profile if it was this one
+  const active = db.prepare("SELECT value FROM settings WHERE key = 'activeProfileId'").get()
+  if (active?.value === String(id)) {
+    db.prepare("DELETE FROM settings WHERE key = 'activeProfileId'").run()
+  }
+  return true
+})
+
+ipcMain.handle('profiles:setActive', (_event, id) => {
+  if (!db) return false
+  if (id === null || id === undefined) {
+    db.prepare("DELETE FROM settings WHERE key = 'activeProfileId'").run()
+  } else {
+    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('activeProfileId', String(id))
+  }
+  return true
+})
+
+ipcMain.handle('profiles:getActive', () => {
+  if (!db) return null
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'activeProfileId'").get()
+  if (!row?.value) return null
+  return db.prepare('SELECT * FROM profiles WHERE id = ?').get(Number(row.value)) || null
+})
+
 // ─── IPC: Claude AI ───────────────────────────────────────────────────────────
 
 function getBrandContext() {
   if (!db) return ''
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'brandContext'").get()
-  return row?.value?.trim() || ''
+  const activeRow = db.prepare("SELECT value FROM settings WHERE key = 'activeProfileId'").get()
+  if (!activeRow?.value) return ''
+  const profile = db.prepare('SELECT context FROM profiles WHERE id = ?').get(Number(activeRow.value))
+  return profile?.context?.trim() || ''
 }
 
 function buildSystemPrompt(systemPrompt) {
@@ -237,7 +304,10 @@ function getOpenRouterClient() {
 function getModel() {
   if (!db) return 'anthropic/claude-sonnet-4-5'
   const row = db.prepare("SELECT value FROM settings WHERE key = 'model'").get()
-  return row?.value || 'anthropic/claude-sonnet-4-5'
+  let model = row?.value || 'anthropic/claude-sonnet-4-5'
+  // Fix legacy values missing the provider prefix
+  if (model && !model.includes('/')) model = 'anthropic/' + model
+  return model
 }
 
 ipcMain.handle('ai:generate', async (_event, { prompt, systemPrompt, maxTokens }) => {
@@ -281,3 +351,80 @@ ipcMain.handle('ai:stream', async (event, { prompt, systemPrompt, maxTokens }) =
     return false
   }
 })
+
+// ─── IPC: Trending (Serper) ───────────────────────────────────────────────────
+
+function getSerperKey() {
+  const fromEnv = process.env.SERPER_API_KEY
+  const fromDb = db ? db.prepare("SELECT value FROM settings WHERE key = 'serperKey'").get()?.value : null
+  return fromEnv || fromDb || null
+}
+
+function serperSearch(query, apiKey) {
+  return new Promise((resolve, reject) => {
+    const body = JSON.stringify({ q: query, num: 8, gl: 'us' })
+    const req = https.request({
+      hostname: 'google.serper.dev',
+      path: '/search',
+      method: 'POST',
+      headers: {
+        'X-API-KEY': apiKey,
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(body),
+      },
+    }, (res) => {
+      let data = ''
+      res.on('data', (chunk) => { data += chunk })
+      res.on('end', () => {
+        try { resolve(JSON.parse(data)) }
+        catch (e) { reject(new Error('Invalid JSON from Serper')) }
+      })
+    })
+    req.on('error', reject)
+    req.write(body)
+    req.end()
+  })
+}
+
+ipcMain.handle('trending:fetch', async (_event, niche) => {
+  const apiKey = getSerperKey()
+  if (!apiKey) throw new Error('No Serper API key. Add it in Settings.')
+
+  const now = new Date()
+  const month = now.toLocaleString('en-US', { month: 'long' })
+  const year = now.getFullYear()
+  const nicheStr = niche ? niche.trim() : ''
+
+  const soundsQuery = nicheStr
+    ? `TikTok trending audio sounds "${nicheStr}" ${year}`
+    : `trending TikTok sounds ${month} ${year}`
+
+  const hashtagsQuery = nicheStr
+    ? `best TikTok hashtags "${nicheStr}" ${year} viral`
+    : `trending TikTok hashtags ${month} ${year}`
+
+  const [soundsRes, hashtagsRes] = await Promise.all([
+    serperSearch(soundsQuery, apiKey),
+    serperSearch(hashtagsQuery, apiKey),
+  ])
+
+  function extractResults(res) {
+    const organic    = res.organic    || []
+    const topStories = res.topStories || []
+    const news       = res.news       || []
+    const combined   = [...organic, ...topStories, ...news]
+    return combined.slice(0, 8).map((r) => ({
+      title:   r.title   || '',
+      snippet: r.snippet || r.body || r.date || '',
+      link:    r.link    || r.url  || '',
+    })).filter((r) => r.title)
+  }
+
+  return {
+    sounds:    extractResults(soundsRes),
+    hashtags:  extractResults(hashtagsRes),
+    fetchedAt: Date.now(),
+  }
+})
+
+ipcMain.handle('trending:hasKey', () => !!getSerperKey())

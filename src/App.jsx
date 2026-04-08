@@ -4,6 +4,7 @@ import ConceptIdeator from './views/ConceptIdeator.jsx'
 import ScriptWriter from './views/ScriptWriter.jsx'
 import Library from './views/Library.jsx'
 import BrandProfile from './views/BrandProfile.jsx'
+import Trending from './views/Trending.jsx'
 import Settings from './views/Settings.jsx'
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
@@ -48,6 +49,15 @@ function IconLibrary() {
   )
 }
 
+function IconTrending() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
+      <polyline points="17 6 23 6 23 12"/>
+    </svg>
+  )
+}
+
 function IconBrand() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -72,16 +82,17 @@ function IconSettings() {
 // ─── Nav Items ────────────────────────────────────────────────────────────────
 
 const NAV_ITEMS = [
-  { id: 'hooks',    label: 'Hook Generator',  Icon: IconHook    },
-  { id: 'concepts', label: 'Concept Ideator', Icon: IconIdea    },
-  { id: 'scripts',  label: 'Script Writer',   Icon: IconScript  },
-  { id: 'library',  label: 'Library',         Icon: IconLibrary },
-  { id: 'brand',    label: 'Brand Profile',   Icon: IconBrand   },
+  { id: 'hooks',    label: 'Hook Generator',  Icon: IconHook     },
+  { id: 'concepts', label: 'Concept Ideator', Icon: IconIdea     },
+  { id: 'scripts',  label: 'Script Writer',   Icon: IconScript   },
+  { id: 'library',  label: 'Library',         Icon: IconLibrary  },
+  { id: 'trending', label: 'Trending',        Icon: IconTrending },
+  { id: 'brand',    label: 'Brand Profile',   Icon: IconBrand    },
 ]
 
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
 
-function Sidebar({ activeView, onNavigate }) {
+function Sidebar({ activeView, onNavigate, activeProfile }) {
   return (
     <aside
       className="flex flex-col w-56 shrink-0"
@@ -147,6 +158,27 @@ function Sidebar({ activeView, onNavigate }) {
         })}
       </nav>
 
+      {/* Active profile indicator */}
+      {activeProfile !== undefined && (
+        <div className="px-4 py-2.5" style={{ borderTop: '1px solid rgba(245, 240, 229, 0.1)' }}>
+          <button
+            onClick={() => onNavigate('brand')}
+            className="w-full flex items-center gap-2 text-left transition-all rounded-lg px-2 py-1.5"
+            style={{ background: 'transparent' }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(245,240,229,0.07)' }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent' }}
+          >
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ background: activeProfile ? '#22c55e' : 'rgba(245,240,229,0.3)' }}
+            />
+            <span className="text-xs truncate" style={{ color: activeProfile ? 'rgba(245,240,229,0.85)' : 'rgba(245,240,229,0.4)' }}>
+              {activeProfile ? activeProfile.name : 'No profile'}
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* Settings at bottom */}
       <div className="px-2 py-3 border-t" style={{ borderColor: 'rgba(245, 240, 229, 0.12)' }}>
         <button
@@ -183,6 +215,7 @@ function Sidebar({ activeView, onNavigate }) {
 export default function App() {
   const [activeView, setActiveView] = useState('hooks')
   const [scriptConcept, setScriptConcept] = useState(null)
+  const [activeProfile, setActiveProfile] = useState(undefined) // undefined = not yet loaded
 
   function handleTurnIntoScript(concept) {
     setScriptConcept(concept)
@@ -190,14 +223,19 @@ export default function App() {
   }
 
   // Check for API key on first load and redirect to settings if missing
+  // Also load the active profile for the sidebar indicator
   useEffect(() => {
-    async function checkApiKey() {
+    async function init() {
       if (window.electronAPI) {
-        const hasKey = await window.electronAPI.ai.hasApiKey()
+        const [hasKey, profile] = await Promise.all([
+          window.electronAPI.ai.hasApiKey(),
+          window.electronAPI.profiles.getActive(),
+        ])
         if (!hasKey) setActiveView('settings')
+        setActiveProfile(profile ?? null)
       }
     }
-    checkApiKey()
+    init()
   }, [])
 
   function renderView() {
@@ -206,7 +244,8 @@ export default function App() {
       case 'concepts': return <ConceptIdeator onTurnIntoScript={handleTurnIntoScript} />
       case 'scripts':  return <ScriptWriter initialConcept={scriptConcept} />
       case 'library':  return <Library onNavigate={setActiveView} />
-      case 'brand':    return <BrandProfile />
+      case 'trending': return <Trending />
+      case 'brand':    return <BrandProfile onActiveProfileChange={setActiveProfile} />
       case 'settings': return <Settings />
       default:         return <HookGenerator />
     }
@@ -214,7 +253,7 @@ export default function App() {
 
   return (
     <div className="flex" style={{ height: '100vh', background: 'var(--app-bg)' }}>
-      <Sidebar activeView={activeView} onNavigate={setActiveView} />
+      <Sidebar activeView={activeView} onNavigate={setActiveView} activeProfile={activeProfile} />
       <main
         className="flex-1 overflow-hidden"
         style={{ height: '100vh' }}

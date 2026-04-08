@@ -36,7 +36,9 @@ function Field({ label, hint, children }) {
 export default function Settings() {
   const [apiKey, setApiKey] = useState('')
   const [apiKeyVisible, setApiKeyVisible] = useState(false)
-  const [model, setModel] = useState('claude-opus-4-5')
+  const [serperKey, setSerperKey] = useState('')
+  const [serperKeyVisible, setSerperKeyVisible] = useState(false)
+  const [model, setModel] = useState('anthropic/claude-sonnet-4-5')
   const [defaultPlatform, setDefaultPlatform] = useState('YouTube')
   const [defaultNiche, setDefaultNiche] = useState('')
   const [creatorName, setCreatorName] = useState('')
@@ -55,6 +57,7 @@ export default function Settings() {
       if (!window.electronAPI) { setLoaded(true); return }
       const all = await window.electronAPI.settings.getAll()
       if (all.apiKey) setApiKey(all.apiKey)
+      if (all.serperKey) setSerperKey(all.serperKey)
       if (all.model) setModel(all.model)
       if (all.defaultPlatform) setDefaultPlatform(all.defaultPlatform)
       if (all.defaultNiche) setDefaultNiche(all.defaultNiche)
@@ -70,6 +73,7 @@ export default function Settings() {
     setSaving(true)
     try {
       await window.electronAPI.settings.set('apiKey', apiKey.trim())
+      await window.electronAPI.settings.set('serperKey', serperKey.trim())
       await window.electronAPI.settings.set('model', model)
       await window.electronAPI.settings.set('defaultPlatform', defaultPlatform)
       await window.electronAPI.settings.set('defaultNiche', defaultNiche)
@@ -219,6 +223,38 @@ export default function Settings() {
                 <option key={m.value} value={m.value}>{m.label}</option>
               ))}
             </select>
+          </Field>
+        </Section>
+
+        {/* Serper / Trending */}
+        <Section
+          title="Trending Data (Serper)"
+          description="Powers the Trending tab — live TikTok sounds and hashtags via Google search."
+        >
+          <Field label="Serper API Key" hint="Get your free key at serper.dev. Stored locally, never shared.">
+            <div className="relative">
+              <input
+                type={serperKeyVisible ? 'text' : 'password'}
+                className="w-full px-3 py-2 rounded-lg text-sm pr-10"
+                style={{ background: 'var(--app-bg)', border: '1px solid var(--border)', color: 'var(--text-primary)', fontFamily: serperKeyVisible ? 'inherit' : 'monospace' }}
+                placeholder="your-serper-key"
+                value={serperKey}
+                onChange={(e) => setSerperKey(e.target.value)}
+                disabled={!isElectron}
+              />
+              <button
+                type="button"
+                onClick={() => setSerperKeyVisible(!serperKeyVisible)}
+                className="absolute right-2 top-1/2 -translate-y-1/2"
+                style={{ color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px' }}
+              >
+                {serperKeyVisible ? (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                ) : (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                )}
+              </button>
+            </div>
           </Field>
         </Section>
 
